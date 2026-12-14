@@ -6,7 +6,7 @@ const replSet = new MongoMemoryReplSet({ instanceCount: 1, mongOptions: { net: {
 export default {
   testEnvironment: 'node',
   globalSetup: '<rootDir>/tests/setup.js',
-  globalTeardown: '<rootDir>/tests/teardown.js',
+  globalTeardown: './tests/global-teardown.js',
   testMatch: [
     '<rootDir>/tests/unit/**/*.test.js',
     '<rootDir>/tests/integration/**/*.test.js',
