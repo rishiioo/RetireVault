@@ -112,4 +112,4 @@ describe('money.js', () => {
       expect(parseMoneyInput('USD 12.34')).toBe(1234);
     });
   });
-});
+});;
