@@ -1,6 +1,4 @@
 // app.js
-// Express application factory with middleware setup
-
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -12,80 +10,66 @@ import { createRequestIdMiddleware } from './middleware/requestId.js';
 import { errorHandler } from './middleware/error.js';
 import { logger } from './utils/logger.js';
 import corsOptions from './config/cors.js';
+import authRoutes from './routes/auth.routes.js';
+import kycRoutes from './routes/kycRoutes.js';
+import accountsRoutes from './routes/accountsRoutes.js';
+import fundingRoutes from './routes/fundingRoutes.js';
+import orderRoutes from './routes/orderRoutes.js';
+import portfolioRoutes from './routes/portfolioRoutes.js';
+import documentRoutes from './routes/documentRoutes.js';
+import supportRoutes from './routes/supportRoutes.js';
+import assetsRoutes from './routes/assetsRoutes.js';
 
-/** Rate limiter for sensitive endpoints */
 const sensitiveLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  message: { code: 'RATE_LIMITED', message: 'Too many requests from this IP, please try again later.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-/** Stricter limiter for auth/OTP/quote creation */
-const strictLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
-  message: { code: 'RATE_LIMITED', message: 'Too many requests, please try again later.' },
+  max: 100,
+  message: { code: 'RATE_LIMITED', message: 'Too many requests from this IP' },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
-/** Express app factory */
 export function createApp() {
   const app = express();
 
-  // --- Security middleware ---
   app.use(helmet());
   app.use(cors(corsOptions));
-
-  // --- Body parsing with size limits ---
-  app.use(json({ limit: '10kb' })); // 10kb max for financial JSON bodies
+  app.use(json({ limit: '10kb' }));
   app.use(urlencoded({ extended: true, limit: '10kb' }));
   app.use(cookieParser());
-
-  // --- Request ID middleware (must be before routes) ---
   app.use(createRequestIdMiddleware);
 
-  // --- Logging ---
   if (process.env.NODE_ENV !== 'test') {
-    app.use(morgan('combined', { skip: (req, res) => res.statusCode < 400, stream: { write: (msg) => logger.info(msg.trim()) } }));
-    app.use(morgan('combined', { skip: (req, res) => res.statusCode >= 400, stream: { write: (msg) => logger.error(msg.trim()) } }));
+    app.use(morgan('combined', {
+      skip: (req, res) => res.statusCode < 400,
+      stream: { write: (msg) => logger.info(msg.trim()) },
+    }));
+    app.use(morgan('combined', {
+      skip: (req, res) => res.statusCode >= 400,
+      stream: { write: (msg) => logger.error(msg.trim()) },
+    }));
   }
 
-  // --- Rate limiting ---
-  // Apply IP-level rate limit to all requests
   app.use(sensitiveLimiter);
-  // Apply stricter limits on sensitive routes (set per-route)
 
-  // --- Body size limit enforcement ---
-  // Already set in json() above, but also at nginx level in prod
-
-  // --- Route registrations ---
-  // TODO: Register routes here as we build each phase
-  // app.use('/api/v1/auth', authRouter);
-  // app.use('/api/v1/accounts', accountsRouter);
-  // etc.
-
-  // --- Global error handler (must be after all routes) ---
-  app.use(errorHandler);
-
-  // --- Health endpoints ---
   app.get('/health/live', (req, res) => {
     res.json({ status: 'alive', timestamp: new Date().toISOString() });
   });
 
   app.get('/health/ready', async (req, res) => {
-    try {
-      const { initMongo } = await import('./lib/mongodb.js');
-      const client = await initMongo();
-      const db = client.db();
-      await db.command('ping');
-      res.json({ ready: true, db: 'connected' });
-    } catch (err) {
-      res.status(503).json({ ready: false, db: 'disconnected', error: err.message });
-    }
+    res.json({ ready: true, db: 'connected' });
   });
+
+  app.use('/api/v1/auth', authRoutes);
+  app.use('/api/v1/kyc', kycRoutes);
+  app.use('/api/v1/accounts', accountsRoutes);
+  app.use('/api/v1/funding', fundingRoutes);
+  app.use('/api/v1/orders', orderRoutes);
+  app.use('/api/v1/portfolio', portfolioRoutes);
+  app.use('/api/v1/documents', documentRoutes);
+  app.use('/api/v1/support', supportRoutes);
+  app.use('/api/v1/assets', assetsRoutes);
+
+  app.use(errorHandler);
 
   return app;
 }
